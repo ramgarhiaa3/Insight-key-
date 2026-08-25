@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Key Verification System</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; padding: 40px; background: #121212; color: #fff; }
+        .box { background: #1e1e1e; padding: 25px; border-radius: 12px; display: inline-block; width: 85%; max-width: 350px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        input { width: 90%; padding: 12px; margin: 15px 0; border-radius: 6px; border: 1px solid #444; background: #2a2a2a; color: #fff; font-size: 16px; text-align: center; outline: none; }
+        button { background: #28a745; color: white; border: none; padding: 12px 25px; font-size: 16px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 95%; }
+        #msg { margin-top: 15px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h3>Enter Access Key</h3>
+    <input type="text" id="keyInput" placeholder="XXXX-XXXX-XXXX">
+    <button onclick="verifyKey()">Submit Key</button>
+    <p id="msg"></p>
+</div>
+
+<script>
+const FIREBASE_URL = "https://insight-key-system-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+function getDeviceId() {
+    let devId = localStorage.getItem("app_device_id");
+    if (!devId) {
+        devId = 'DEV-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+        localStorage.setItem("app_device_id", devId);
+    }
+    return devId;
+}
+
+async function verifyKey() {
+    const key = document.getElementById("keyInput").value.trim().toUpperCase();
+    const msg = document.getElementById("msg");
+    const currentDeviceId = getDeviceId();
+
+    if (!key) {
+        msg.style.color = "yellow";
+        msg.innerText = "Please enter a key!";
+        return;
+    }
+
+    msg.style.color = "cyan";
+    msg.innerText = "Checking Key...";
+
+    try {
+        const res = await fetch(`${FIREBASE_URL}/keys/${key}.json`);
+        const data = await res.json();
+
+        if (!data) {
+            msg.style.color = "red";
+            msg.innerText = "❌ Invalid Key!";
+            return;
+        }
+
+        const now = Date.now();
+
+        if (data.status === "unused") {
+            const expireAt = now + (data.days * 24 * 60 * 60 * 1000);
+            
+            await fetch(`${FIREBASE_URL}/keys/${key}.json`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: "active",
+                    deviceId: currentDeviceId,
+                    activatedAt: now,
+                    expireAt: expireAt
+                })
+            });
+
+            localStorage.setItem("user_key", key);
+            msg.style.color = "green";
+            msg.innerText = "✅ Key Activated Successfully!";
+            setTimeout(() => { alert("Welcome to App!"); }, 1000);
+            return;
+        }
+
+        if (now > data.expireAt) {
+            msg.style.color = "red";
+            msg.innerText = "❌ Key Expired!";
+            return;
+        }
+
+        if (data.deviceId !== currentDeviceId) {
+            msg.style.color = "red";
+            msg.innerText = "❌ Key locked to another device!";
+            return;
+        }
+
+        localStorage.setItem("user_key", key);
+        msg.style.color = "green";
+        msg.innerText = "✅ Key Verified!";
+        setTimeout(() => { alert("Welcome Back!"); }, 1000);
+
+    } catch (err) {
+        msg.style.color = "red";
+        msg.innerText = "⚠️ Network Error!";
+    }
+}
+</script>
+
+</body>
+</html>
